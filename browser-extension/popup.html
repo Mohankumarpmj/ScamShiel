@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>ScamShield Extension</title>
+  <style>
+    body {
+      width: 340px;
+      margin: 0;
+      padding: 16px;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .title {
+      font-weight: 700;
+      font-size: 16px;
+      color: #38bdf8;
+    }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .score {
+      font-size: 28px;
+      font-weight: 800;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .LOW { background: #064e3b; color: #6ee7b7; }
+    .MEDIUM { background: #713f12; color: #fde047; }
+    .HIGH { background: #7c2d12; color: #fdba74; }
+    .CRITICAL { background: #7f1d1d; color: #fca5a5; }
+    ul { margin: 8px 0 0 16px; padding: 0; font-size: 12px; color: #cbd5e1; }
+    button {
+      width: 100%;
+      padding: 9px 12px;
+      border: none;
+      border-radius: 8px;
+      background: #0284c7;
+      color: #ffffff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #0369a1; }
+    .muted { font-size: 12px; color: #94a3b8; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <span class="title">🛡️ ScamShield</span>
+    <span id="risk-badge" class="badge LOW">CHECKING</span>
+  </div>
+  <div class="card">
+    <div id="domain" class="muted">Loading active tab...</div>
+    <div style="margin-top:8px;display:flex;align-items:baseline;gap:8px;">
+      <span id="score" class="score">--</span>
+      <span class="muted">/ 100 Risk Score</span>
+    </div>
+    <p id="verdict" style="font-size:12px;margin:8px 0 0 0;color:#e2e8f0;"></p>
+    <ul id="reasons"></ul>
+  </div>
+  <button id="rescan-btn">Re-scan Current Tab</button>
+  <script src="popup.js"></script>
+</body>
+</html>
+

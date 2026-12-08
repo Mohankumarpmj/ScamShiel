@@ -1,0 +1,82 @@
+text,category,is_scam
+"Congratulations! You are selected for TCS summer internship. Pay Rs 499 refundable registration fee via UPI tcs.hr@ybl immediately to confirm slot.",fake_job,1
+"Urgent hiring Infosys WFH internship stipend 25000 per month. Limited 2 slots left. Pay Rs 299 verification fee today at https://infosys-careers-portal.xyz",fake_job,1
+"Selected for Amazon remote data entry & captcha filling job earn Rs 1500 daily. Pay Rs 350 ID card processing charge to hr.amazon@okicici",fake_job,1
+"Offer letter approved! Wipro campus placement training fee Rs 799 mandatory before onboarding. Send payment to wipro.onboarding@paytm",fake_job,1
+"Part time work from home job! Like YouTube videos and earn Rs 2000-5000 daily. Join Telegram @earndaily_hr and pay Rs 500 activation deposit",fake_job,1
+"Dear Student, your application for Google India Internship is shortlisted. Complete security deposit of Rs 999 on https://google-intern-verify.top",fake_job,1
+"Flipkart delivery & warehouse part-time job urgent opening. Pay Rs 250 uniform & registration fee via QR code within 2 hours",fake_job,1
+"Congratulations! Selected for Reliance Jio work from home typing job. Monthly salary 32000. Pay Rs 450 agreement charge immediately",fake_job,1
+"HR Dept: Your resume shortlisted for Accenture remote analyst role. Pay Rs 600 background verification fee before 5 PM to confirm",fake_job,1
+"Captcha typing work from home no interview! Earn Rs 18000 weekly. Pay Rs 199 portal registration fee to start today",fake_job,1
+"Placement Cell Notice: Fake internship warning - never pay upfront fees. Wait - actually pay Rs 500 processing fee at bit.ly/jobverify",fake_job,1
+"HCL Technologies off-campus drive final selection. Deposit Rs 850 refundable kit fee to hcl.recruit@axl immediately",fake_job,1
+"You have received a cashback refund of Rs 4500! Scan this UPI QR code or enter your UPI PIN to receive money in your bank account",upi_fraud,1
+"OLX buyer sent Rs 5000 advance. Scan QR code and enter your UPI PIN to accept the payment immediately",upi_fraud,1
+"Refund approved for failed PhonePe transaction Rs 2499. Click link and approve UPI collect request to credit amount",upi_fraud,1
+"GPay reward unlocked Rs 1999! Tap Pay button and enter your 6-digit UPI PIN to claim cashback directly into bank",upi_fraud,1
+"Paytm customer care refund ticket #9912: Send Rs 10 verification payment to refund.helpdesk@ybl to unlock Rs 3000 refund",upi_fraud,1
+"Your electricity bill is unpaid. Power will be disconnected tonight at 9 PM. Pay immediately via UPI to linemen.desk@okaxis",upi_fraud,1
+"Dear customer your PhonePe wallet is blocked. Scan QR code to complete instant KYC verification and receive Rs 500 bonus",upi_fraud,1
+"Received Rs 15000 mistake transfer from army officer. Please scan QR code to return money immediately or face police action",upi_fraud,1
+"BHIM UPI cashback alert: Approve Rs 999 request to get double Rs 1998 credited instantly",upi_fraud,1
+"Amazon refund pending Rs 1250. Call 9876543210 and approve collect request on Google Pay to receive refund",upi_fraud,1
+"SBI YONO alert: Your account has been temporarily suspended. Verify PAN and OTP immediately at https://sbi-yono-kyc-update.xyz/login",phishing,1
+"HDFC Bank: Your netbanking password expires today. Login now at http://hdfc-secure-verify.top/auth to avoid account freeze",phishing,1
+"ICICI Bank security notice: Unusual login detected. Update your ATM PIN and CVV at https://icici-helpdesk-secure.cfd",phishing,1
+"Paytm account suspended due to incomplete KYC. Update Aadhaar and OTP at https://paytm-secure-login.xyz/verify",phishing,1
+"Income Tax Department: Refund of Rs 14820 approved. Submit bank account details and netbanking login at https://incometax-refund-in.shop",phishing,1
+"Axis Bank alert: Your debit card is blocked. Enter 16-digit card number, expiry, CVV and OTP at http://axis-card-unblock.tk",phishing,1
+"EPFO Portal: Claim your PF bonus now. Verify UAN password and bank OTP at https://epfo-claim-bonus.online",phishing,1
+"WhatsApp Support: Your account will be banned in 24 hours. Verify 6-digit registration code at http://wa-verify-support.click",phishing,1
+"NPCI security alert: Link Aadhaar to UPI immediately or account blocked https://npci-upi-link.live/verify",phishing,1
+"University Portal Notice: Reset your student email password immediately at http://college-mail-verify.xyz or lose access",phishing,1
+"Pre-approved instant personal loan up to Rs 5,00,000 in 5 minutes! Zero CIBIL check, 2% interest. Pay Rs 999 processing fee at loanfast@ybl",loan_fraud,1
+"Congratulations! Your Mudra Loan of Rs 3 Lakh is sanctioned. Pay Rs 1499 file charge and stamp duty via UPI to mudraloan.gov@okicici",loan_fraud,1
+"Double your money in 7 days! Guaranteed 40% crypto & stock market profit daily. Join VIP Telegram investment group and invest Rs 2000",loan_fraud,1
+"Instant student loan approved without guarantor! Transfer Rs 750 insurance fee to quickcash.loan@paytm to disburse Rs 50000",loan_fraud,1
+"SEBI registered stock tips guaranteed 300% return in 48 hours! Deposit Rs 5000 trading capital to vip.signals@axl",loan_fraud,1
+"RBI loan waiver scheme: Pay Rs 1200 clearance fee to settle your education loan immediately",loan_fraud,1
+"Congratulations! Your mobile number won Rs 25,00,000 in KBC Lucky Draw! WhatsApp your bank details and pay Rs 2500 tax fee",lottery_scam,1
+"Amazon 10th Anniversary spin & win! You won an iPhone 16 Pro. Pay Rs 499 shipping charge at https://amazon-prize-claim.xyz",lottery_scam,1
+"Flipkart Big Billion Lucky Winner! Claim Rs 50,000 cash prize now. Transfer Rs 599 processing fee to flipkart.win@ybl",lottery_scam,1
+"You have won Rs 10 Lakh Jio Bumper Lottery! Contact lottery manager +91 9123456789 and pay Rs 1500 registration fee",lottery_scam,1
+"Congratulations! Your UPI ID was selected for Rs 15,000 Diwali Cashback. Pay Rs 199 activation fee to claim",lottery_scam,1
+"India Post: Your parcel could not be delivered due to incomplete address. Update address and pay Rs 25 redelivery fee at https://indiapost-track-kyc.xyz",delivery_kyc,1
+"BlueDart Courier: Package held at customs. Pay Rs 499 clearance fee immediately via https://bluedart-customs-pay.top or parcel returned",delivery_kyc,1
+"TRAI Notice: Your SIM card will be deactivated in 2 hours due to illegal usage. Call +91 9988776655 immediately to verify KYC",delivery_kyc,1
+"Airtel / Jio KYC expired! Download QuickSupport / AnyDesk app and share 9-digit code to keep your SIM active",delivery_kyc,1
+"FASTag KYC update mandatory! Your tag will be blacklisted today. Update vehicle RC and card details at http://fastag-kyc-portal.shop",delivery_kyc,1
+"FedEx Mumbai Customs: Drugs found in your parcel. Stay on Skype call and transfer Rs 50000 security deposit to avoid digital arrest",delivery_kyc,1
+"DTDC delivery failed: Click https://dtdc-redelivery-fee.click and enter debit card details to reschedule delivery",delivery_kyc,1
+"Hello students, your Data Structures lecture scheduled for tomorrow at 10 AM is shifted to Room 304.",legitimate,0
+"Reminder: Submit your final semester project report PDF on the university LMS portal before Friday 5 PM.",legitimate,0
+"Your OTP for SBI netbanking login is 482910. Do not share this OTP with anyone. Valid for 10 minutes.",legitimate,0
+"Dear Candidate, thank you for applying on careers.tcs.com. Your technical interview is scheduled on Monday via Microsoft Teams. No fee is charged at any stage.",legitimate,0
+"Your UPI payment of Rs 240.00 to Metro Supermarket has been completed successfully. Ref ID 412398765432.",legitimate,0
+"Amazon.in: Your order #402-1928374 for Wireless Mouse has been shipped and will arrive by Tuesday.",legitimate,0
+"Placement Cell Official: Infosys campus drive registration is open on the official college portal. Attendance is free for all eligible B.Tech and MCA students.",legitimate,0
+"Hi Mom, I reached the hostel safely. Will call you after dinner around 8:30 PM.",legitimate,0
+"Meeting invite: Weekly sprint sync with engineering team at 3:00 PM on Google Meet.",legitimate,0
+"Your train PNR 4512987634 ticket for Chennai Express is confirmed in Coach B3 Seat 42.",legitimate,0
+"GitHub Security Alert: A new SSH key was added to your account. If this was you, no action is needed.",legitimate,0
+"HDFC Bank: Rs 1,500.00 debited from A/c **4321 at Swiggy on 07-Dec-26. Available balance Rs 24,180.50.",legitimate,0
+"Library Notice: Please return borrowed textbooks before semester exams begin next week to avoid late fines.",legitimate,0
+"Hey, can you send me the notes from today's cybersecurity lab session?",legitimate,0
+"Flipkart: Your return pickup for Order OD123987 is scheduled for tomorrow between 10 AM and 6 PM.",legitimate,0
+"Official RBI Advisory: Never share your PIN, OTP, or CVV. Banks never ask you to scan a QR code to receive money.",legitimate,0
+"NPTEL: Week 6 assignment deadline has been extended to Sunday 11:59 PM IST.",legitimate,0
+"Zomato: Your order from Spice Kitchen is on the way and will arrive in 18 minutes.",legitimate,0
+"College Hackathon 2026: Team registration closes tomorrow at https://www.iitb.ac.in/hackathon. Entry is completely free.",legitimate,0
+"IRCTC: Your refund of Rs 680 against cancelled ticket has been initiated automatically to your original payment method within 3-5 working days.",legitimate,0
+"Google Calendar reminder: Project Viva presentation at 11:00 AM in Seminar Hall B.",legitimate,0
+"Your Aadhaar PVC card request has been dispatched via India Post Speed Post.",legitimate,0
+"Dear intern, please bring your college ID card and laptop for orientation on Monday at 9:30 AM.",legitimate,0
+"Can we reschedule our study group call to 6 PM instead of 5 PM?",legitimate,0
+"Paytm: You paid Rs 120 to Tea Point using UPI. Transaction ID 982341234.",legitimate,0
+"Infosys Careers Official: We do not charge any fee or deposit at any stage of our recruitment process.",legitimate,0
+"Exam Cell: Hall tickets for semester examinations are available on the official university student portal.",legitimate,0
+"Your broadband bill for December is Rs 799. Auto-pay is scheduled for the 10th of this month.",legitimate,0
+"Hey team, I pushed the latest commit to the feature branch and opened a pull request for review.",legitimate,0
+"Weather update: Light rain expected in Bengaluru this evening.",legitimate,0
+

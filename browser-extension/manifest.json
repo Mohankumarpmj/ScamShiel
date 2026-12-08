@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "ScamShield — Phishing & Fake-Job Guard",
+  "version": "1.0.0",
+  "description": "Real-time URL risk warnings against phishing, lookalike banking domains, and fake-internship portals.",
+  "permissions": ["tabs", "storage", "activeTab"],
+  "host_permissions": [
+    "http://localhost:8000/*",
+    "http://127.0.0.1:8000/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "ScamShield Risk Check"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
+
