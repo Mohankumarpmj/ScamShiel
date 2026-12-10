@@ -11,8 +11,6 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
 from app.core.config import get_settings
-from app.db.database import Base, SessionLocal, engine
-from app.db.seed import seed_database
 from app.services.nlp_classifier import nlp_classifier
 from app.services.threat_feed import threat_feed_service
 
@@ -25,23 +23,17 @@ _REQUEST_LATENCY_SUM: Counter = Counter()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(bind=engine)
-    db = SessionLocal()
-    try:
-        seed_database(db)
-    finally:
-        db.close()
-
+    # Initialize the NLP classifier.
     nlp_classifier.ensure_trained()
+
+    # Refresh threat feeds on startup (best effort).
     if settings.ENVIRONMENT not in ("test",):
-        # Non-blocking best-effort feed refresh if online
         try:
             await threat_feed_service.refresh_feeds()
         except Exception:
             pass
+
     yield
-
-
 app = FastAPI(
     title="ScamShield API",
     description=(

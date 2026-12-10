@@ -1,6 +1,9 @@
+
 services:
   db:
     image: postgres:15-alpine
+    ports:
+      - "5433:5432"
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-scamshield}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-scamshield_dev_password}
@@ -70,4 +73,3 @@ services:
 
 volumes:
   postgres_data:
-

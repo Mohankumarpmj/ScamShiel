@@ -1,3 +1,4 @@
+
 """Authentication, password hashing, JWT tokens, and RBAC dependencies."""
 
 from datetime import datetime, timedelta, timezone
@@ -5,8 +6,15 @@ from hashlib import sha256
 from typing import Optional
 
 import bcrypt
+from argon2 import PasswordHasher
+from argon2.exceptions import (
+    HashingError,
+    InvalidHashError,
+    VerificationError,
+    VerifyMismatchError,
+)
 from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
@@ -14,84 +22,175 @@ from app.core.config import get_settings
 from app.db.database import get_db
 from app.db.models import User, UserRole
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=False)
 
+bearer_scheme = HTTPBearer(auto_error=False)
 
-def verify_password(plain_password: str, hashed_password: str) -> bool:
-    try:
-        return bcrypt.checkpw(
-            plain_password.encode("utf-8")[:72],
-            hashed_password.encode("utf-8"),
-        )
-    except Exception:
-        return False
+# Argon2id password hashing configuration.
+password_hasher = PasswordHasher()
 
 
 def hash_password(password: str) -> str:
-    salt = bcrypt.gensalt()
-    return bcrypt.hashpw(password.encode("utf-8")[:72], salt).decode("utf-8")
+    """Hash a new password using Argon2id."""
+    return password_hasher.hash(password)
 
 
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
+def verify_password(
+    plain_password: str,
+    hashed_password: str,
+) -> bool:
+    """Verify Argon2id or legacy bcrypt password hashes."""
+
+    if hashed_password.startswith("$argon2"):
+        try:
+            return password_hasher.verify(
+                hashed_password,
+                plain_password,
+            )
+        except (
+            VerifyMismatchError,
+            VerificationError,
+            InvalidHashError,
+            HashingError,
+        ):
+            return False
+
+    # Legacy bcrypt verification.
+    if hashed_password.startswith(("$2a$", "$2b$", "$2y$")):
+        try:
+            password_bytes = plain_password.encode("utf-8")
+
+            # bcrypt only supports passwords up to 72 bytes.
+            return bcrypt.checkpw(
+                password_bytes[:72],
+                hashed_password.encode("utf-8"),
+            )
+        except (ValueError, TypeError):
+            return False
+
+    return False
+
+
+def needs_password_rehash(hashed_password: str) -> bool:
+    """Check whether a password hash needs upgrading to current Argon2id settings."""
+    if not hashed_password.startswith("$argon2"):
+        return True
+
+    try:
+        return password_hasher.check_needs_rehash(hashed_password)
+    except (InvalidHashError, VerificationError):
+        return True
+
+
+def create_access_token(
+    data: dict,
+    expires_delta: Optional[timedelta] = None,
+) -> str:
+    """Create a signed JWT access token."""
     settings = get_settings()
     to_encode = data.copy()
+
     expire = datetime.now(timezone.utc) + (
-        expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+        expires_delta
+        if expires_delta is not None
+        else timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     )
+
     to_encode.update({"exp": expire})
-    return jwt.encode(to_encode, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)
+
+    return jwt.encode(
+        to_encode,
+        settings.JWT_SECRET,
+        algorithm=settings.JWT_ALGORITHM,
+    )
 
 
 def anonymize_identifier(raw_value: str) -> str:
     """Return a deterministic privacy-preserving pseudonym hash."""
     settings = get_settings()
-    digest = sha256(f"{settings.JWT_SECRET}:{raw_value}".encode("utf-8")).hexdigest()
+
+    digest = sha256(
+        f"{settings.JWT_SECRET}:{raw_value}".encode("utf-8")
+    ).hexdigest()
+
     return f"anon-{digest[:10]}"
 
 
 def get_current_user_optional(
-    token: Optional[str] = Depends(oauth2_scheme),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(
+        bearer_scheme
+    ),
     db: Session = Depends(get_db),
 ) -> Optional[User]:
-    if not token:
-        return None
-    settings = get_settings()
-    try:
-        payload = jwt.decode(
-            token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM]
-        )
-        user_id: Optional[str] = payload.get("sub")
-        if user_id is None:
-            return None
-    except JWTError:
+    """Return the authenticated active user, or None if authentication fails."""
+
+    if credentials is None:
         return None
 
-    user = db.query(User).filter(User.id == int(user_id), User.is_active.is_(True)).first()
-    return user
+    token = credentials.credentials
+    settings = get_settings()
+
+    try:
+        payload = jwt.decode(
+            token,
+            settings.JWT_SECRET,
+            algorithms=[settings.JWT_ALGORITHM],
+            options={
+                "require_exp": True,
+                "require_sub": True,
+            },
+        )
+
+        user_id = payload.get("sub")
+
+        if not isinstance(user_id, str) or not user_id.isdigit():
+            return None
+
+        user_id_int = int(user_id)
+
+        if user_id_int <= 0 or user_id_int > 2147483647:
+            return None
+
+    except (JWTError, ValueError, TypeError):
+        return None
+
+    return (
+        db.query(User)
+        .filter(
+            User.id == user_id_int,
+            User.is_active.is_(True),
+        )
+        .first()
+    )
 
 
 def get_current_user(
     user: Optional[User] = Depends(get_current_user_optional),
 ) -> User:
+    """Require an authenticated user."""
+
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
     return user
 
 
 def require_roles(*allowed_roles: UserRole):
     """Dependency factory enforcing RBAC roles."""
 
-    def _checker(current_user: User = Depends(get_current_user)) -> User:
+    def _checker(
+        current_user: User = Depends(get_current_user),
+    ) -> User:
+
         if current_user.role not in allowed_roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Insufficient permissions for this action.",
             )
+
         return current_user
 
     return _checker
-

@@ -29,6 +29,7 @@ except ImportError:  # pragma: no cover
 
 
 TRUSTED_DOMAINS = {
+   "paypal.com",
     "rbi.org.in",
     "npci.org.in",
     "cybercrime.gov.in",
@@ -63,6 +64,7 @@ TRUSTED_DOMAINS = {
 
 TARGET_BRANDS = {
     "paytm": "paytm.com",
+   "paypal": "paypal.com",
     "phonepe": "phonepe.com",
     "gpay": "pay.google.com",
     "googlepay": "pay.google.com",

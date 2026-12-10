@@ -1,5 +1,5 @@
 """Application configuration loaded from environment variables."""
-
+from pydantic import model_validator
 from functools import lru_cache
 from pathlib import Path
 from typing import List
@@ -51,6 +51,25 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+    @model_validator(mode="after")
+    def validate_production_security(self):
+        if self.ENVIRONMENT.lower() == "production":
+            if (
+                self.JWT_SECRET
+                == "dev-only-change-this-to-a-long-random-secret-key"
+                or len(self.JWT_SECRET) < 32
+            ):
+                raise ValueError(
+                    "Production requires a secure JWT_SECRET "
+                    "of at least 32 characters."
+                )
+
+            if self.DEBUG:
+                raise ValueError(
+                    "DEBUG must be False in production."
+                )
+
+        return self
 
     @property
     def cors_origin_list(self) -> List[str]:
