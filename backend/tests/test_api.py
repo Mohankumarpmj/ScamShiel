@@ -1,8 +1,12 @@
 """End-to-end API integration tests for ScamShield FastAPI endpoints."""
 
 import io
+import bcrypt
+from argon2 import PasswordHasher
 from PIL import Image, PngImagePlugin
 
+from app.core.security import verify_password
+from app.db.models import User
 
 def test_health_and_root(client):
     r_root = client.get("/")
@@ -217,3 +221,191 @@ def test_extension_telegram_stats_and_metrics(client):
     assert metrics.status_code == 200
     assert "scamshield_http_requests_total" in metrics.text
 
+def _register_migration_test_user(client, email, username, password):
+    """Register a test user for password migration tests."""
+    response = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": email,
+            "username": username,
+            "password": password,
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    return response
+
+
+def test_successful_bcrypt_login_upgrades_hash_to_argon2id(
+    client,
+    test_db_session,
+):
+    password = "LegacyPassword@123"
+
+    _register_migration_test_user(
+        client,
+        "bcrypt-migration@test.com",
+        "bcrypt_migration",
+        password,
+    )
+
+    user = (
+        test_db_session.query(User)
+        .filter(User.email == "bcrypt-migration@test.com")
+        .one()
+    )
+
+    # Simulate an account with an existing bcrypt hash.
+    legacy_hash = bcrypt.hashpw(
+        password.encode("utf-8"),
+        bcrypt.gensalt(),
+    ).decode("utf-8")
+
+    user.hashed_password = legacy_hash
+    test_db_session.commit()
+
+    response = client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "bcrypt-migration@test.com",
+            "password": password,
+        },
+    )
+
+    assert response.status_code == 200
+
+    test_db_session.refresh(user)
+
+    assert user.hashed_password.startswith("$argon2id$")
+    assert verify_password(password, user.hashed_password)
+
+
+def test_incorrect_password_does_not_upgrade_bcrypt_hash(
+    client,
+    test_db_session,
+):
+    password = "LegacyPassword@123"
+
+    _register_migration_test_user(
+        client,
+        "bcrypt-failure@test.com",
+        "bcrypt_failure",
+        password,
+    )
+
+    user = (
+        test_db_session.query(User)
+        .filter(User.email == "bcrypt-failure@test.com")
+        .one()
+    )
+
+    legacy_hash = bcrypt.hashpw(
+        password.encode("utf-8"),
+        bcrypt.gensalt(),
+    ).decode("utf-8")
+
+    user.hashed_password = legacy_hash
+    test_db_session.commit()
+
+    original_hash = user.hashed_password
+
+    response = client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "bcrypt-failure@test.com",
+            "password": "WrongPassword@123",
+        },
+    )
+
+    assert response.status_code == 401
+
+    test_db_session.refresh(user)
+
+    assert user.hashed_password == original_hash
+    assert user.hashed_password.startswith(("$2a$", "$2b$", "$2y$"))
+
+
+def test_current_argon2_hash_is_not_replaced_on_login(
+    client,
+    test_db_session,
+):
+    password = "ArgonPassword@123"
+
+    _register_migration_test_user(
+        client,
+        "argon-current@test.com",
+        "argon_current",
+        password,
+    )
+
+    user = (
+        test_db_session.query(User)
+        .filter(User.email == "argon-current@test.com")
+        .one()
+    )
+
+    original_hash = user.hashed_password
+
+    assert original_hash.startswith("$argon2id$")
+
+    response = client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "argon-current@test.com",
+            "password": password,
+        },
+    )
+
+    assert response.status_code == 200
+
+    test_db_session.refresh(user)
+
+    assert user.hashed_password == original_hash
+
+
+def test_outdated_argon2_hash_is_upgraded_on_login(
+    client,
+    test_db_session,
+):
+    password = "OldArgonPassword@123"
+
+    _register_migration_test_user(
+        client,
+        "argon-outdated@test.com",
+        "argon_outdated",
+        password,
+    )
+
+    user = (
+        test_db_session.query(User)
+        .filter(User.email == "argon-outdated@test.com")
+        .one()
+    )
+
+    # Generate a deliberately weaker Argon2id hash.
+    old_hasher = PasswordHasher(
+        time_cost=1,
+        memory_cost=1024,
+        parallelism=1,
+    )
+
+    old_hash = old_hasher.hash(password)
+
+    user.hashed_password = old_hash
+    test_db_session.commit()
+
+    response = client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "argon-outdated@test.com",
+            "password": password,
+        },
+    )
+
+    assert response.status_code == 200
+
+    test_db_session.refresh(user)
+
+    assert user.hashed_password != old_hash
+    assert user.hashed_password.startswith("$argon2id$")
+    assert verify_password(password, user.hashed_password)

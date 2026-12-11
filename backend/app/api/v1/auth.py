@@ -8,6 +8,7 @@ from app.core.security import (
     create_access_token,
     get_current_user,
     hash_password,
+    needs_password_rehash,
     verify_password,
 )
 from app.db.database import get_db
@@ -89,6 +90,9 @@ def login(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="User account is disabled.",
         )
+    # Upgrade legacy bcrypt or outdated Argon2 hashes after successful login.
+    if needs_password_rehash(user.hashed_password):
+        user.hashed_password = hash_password(payload.password)
 
     write_audit_log(
         db,
