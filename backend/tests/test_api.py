@@ -1,12 +1,15 @@
+
 """End-to-end API integration tests for ScamShield FastAPI endpoints."""
 
 import io
+
 import bcrypt
 from argon2 import PasswordHasher
 from PIL import Image, PngImagePlugin
 
-from app.core.security import verify_password
-from app.db.models import User
+from app.core.security import hash_password, verify_password
+from app.db.models import User, UserRole
+
 
 def test_health_and_root(client):
     r_root = client.get("/")
@@ -25,6 +28,7 @@ def test_url_scan_malicious_and_trusted(client):
         json={"url": "https://paytm-secure-login.xyz/verify-account"},
     )
     assert r_bad.status_code == 200
+
     data_bad = r_bad.json()
     assert data_bad["is_known_phishing"] is True
     assert data_bad["risk_score"] >= 75
@@ -46,11 +50,13 @@ def test_multimodal_analysis_extracts_entities_and_correlates(client):
             "message": (
                 "Congratulations! Selected for Infosys internship. "
                 "Pay Rs 499 registration fee immediately to hr.onboarding@ybl "
-                "or visit https://infosys-careers-portal.xyz/apply. Call +91 9876543210."
+                "or visit https://infosys-careers-portal.xyz/apply. "
+                "Call +91 9876543210."
             ),
             "qr_payload": "upi://pay?pa=hr.onboarding@ybl&pn=HR&am=499",
         },
     )
+
     assert resp.status_code == 200
     body = resp.json()
     assert body["risk_score"] >= 70
@@ -63,10 +69,12 @@ def test_multimodal_analysis_extracts_entities_and_correlates(client):
 def test_image_upload_analysis_and_bulk_screening(client):
     img = Image.new("RGB", (100, 50), color=(240, 240, 240))
     meta = PngImagePlugin.PngInfo()
+
     meta.add_text(
         "scamshield_text",
         "Pay Rs 500 verification fee to refund.helpdesk@okicici immediately",
     )
+
     buf = io.BytesIO()
     img.save(buf, format="PNG", pnginfo=meta)
 
@@ -74,6 +82,7 @@ def test_image_upload_analysis_and_bulk_screening(client):
         "/api/v1/analyze/image",
         files={"file": ("offer.png", buf.getvalue(), "image/png")},
     )
+
     assert resp.status_code == 200
     assert resp.json()["risk_score"] >= 50
 
@@ -84,7 +93,10 @@ def test_image_upload_analysis_and_bulk_screening(client):
                 {
                     "label": "Suspicious Internship",
                     "url": "https://tcs-hiring-verify.xyz/pay",
-                    "message": "Pay Rs 499 registration fee today to confirm internship",
+                    "message": (
+                        "Pay Rs 499 registration fee today "
+                        "to confirm internship"
+                    ),
                 },
                 {
                     "label": "Official Notice",
@@ -94,6 +106,7 @@ def test_image_upload_analysis_and_bulk_screening(client):
             ]
         },
     )
+
     assert bulk_resp.status_code == 200
     bulk_data = bulk_resp.json()
     assert bulk_data["total_checked"] == 2
@@ -101,7 +114,7 @@ def test_image_upload_analysis_and_bulk_screening(client):
 
 
 def test_auth_reporting_voting_moderation_and_disputes(client):
-    # Register a new user
+    # Register a new user.
     reg = client.post(
         "/api/v1/auth/register",
         json={
@@ -110,30 +123,35 @@ def test_auth_reporting_voting_moderation_and_disputes(client):
             "password": "StrongPassword@123",
         },
     )
+
     assert reg.status_code == 201
     user_token = reg.json()["access_token"]
+    user_headers = {"Authorization": f"Bearer {user_token}"}
 
-    # Submit a community report
+    # Submit a community report.
     rep = client.post(
         "/api/v1/reports",
-        headers={"Authorization": f"Bearer {user_token}"},
+        headers=user_headers,
         json={
             "indicator_type": "upi_id",
             "indicator_value": "fake.recruiter@ybl",
             "category": "fake_job",
-            "description": "Demanding Rs 600 security deposit for WFH internship.",
+            "description": (
+                "Demanding Rs 600 security deposit for WFH internship."
+            ),
             "city": "Bengaluru",
             "related_indicators": ["https://wfh-intern-portal.xyz"],
         },
     )
+
     assert rep.status_code == 201
     report_id = rep.json()["id"]
     assert rep.json()["reporter_pseudonym"].startswith("anon-")
 
-    # Duplicate report by same user within 24h returns 409
+    # Duplicate report by same user within 24h returns 409.
     dup = client.post(
         "/api/v1/reports",
-        headers={"Authorization": f"Bearer {user_token}"},
+        headers=user_headers,
         json={
             "indicator_type": "upi_id",
             "indicator_value": "fake.recruiter@ybl",
@@ -141,59 +159,181 @@ def test_auth_reporting_voting_moderation_and_disputes(client):
             "description": "Duplicate attempt within 24 hours.",
         },
     )
+
     assert dup.status_code == 409
 
-    # Upvote report
+    # Upvote report.
     vote_res = client.post(
         f"/api/v1/reports/{report_id}/vote",
-        headers={"Authorization": f"Bearer {user_token}"},
+        headers=user_headers,
         json={"vote": "upvote"},
     )
+
     assert vote_res.status_code == 200
     assert vote_res.json()["upvotes"] == 1
 
-    # Regular user cannot access moderator queue
-    forbidden = client.get(
-        "/api/v1/moderation/queue",
-        headers={"Authorization": f"Bearer {user_token}"},
-    )
-    assert forbidden.status_code == 403
+    # ---------------------------------------------------------
+    # RBAC: Unauthenticated users cannot access moderation APIs.
+    # ---------------------------------------------------------
 
-    # Login as seeded moderator and approve report
+    assert client.get(
+        "/api/v1/moderation/queue"
+    ).status_code == 401
+
+    assert client.get(
+        "/api/v1/moderation/disputes"
+    ).status_code == 401
+
+    anonymous_review = client.post(
+        "/api/v1/moderation/review",
+        json={
+            "report_id": report_id,
+            "action": "approve",
+            "notes": "Unauthorized test",
+        },
+    )
+
+    assert anonymous_review.status_code == 401
+
+    # ---------------------------------------------------------
+    # RBAC: Normal users cannot access moderation APIs.
+    # ---------------------------------------------------------
+
+    assert client.get(
+        "/api/v1/moderation/queue",
+        headers=user_headers,
+    ).status_code == 403
+
+    assert client.get(
+        "/api/v1/moderation/disputes",
+        headers=user_headers,
+    ).status_code == 403
+
+    user_review = client.post(
+        "/api/v1/moderation/review",
+        headers=user_headers,
+        json={
+            "report_id": report_id,
+            "action": "approve",
+            "notes": "Unauthorized test",
+        },
+    )
+
+    assert user_review.status_code == 403
+
+    # ---------------------------------------------------------
+    # Login as seeded moderator.
+    # ---------------------------------------------------------
+
     mod_login = client.post(
         "/api/v1/auth/login",
-        json={"email": "moderator@scamshield.in", "password": "Moderator@123"},
+        json={
+            "email": "moderator@scamshield.in",
+            "password": "Moderator@123",
+        },
     )
-    assert mod_login.status_code == 200
-    mod_token = mod_login.json()["access_token"]
 
+    assert mod_login.status_code == 200
+
+    mod_token = mod_login.json()["access_token"]
+    mod_headers = {"Authorization": f"Bearer {mod_token}"}
+
+    # Moderators can access both moderation read endpoints.
+    queue = client.get(
+        "/api/v1/moderation/queue",
+        headers=mod_headers,
+    )
+    assert queue.status_code == 200
+
+    disputes_list = client.get(
+        "/api/v1/moderation/disputes",
+        headers=mod_headers,
+    )
+    assert disputes_list.status_code == 200
+
+    # Moderator can approve the report.
     review = client.post(
         "/api/v1/moderation/review",
-        headers={"Authorization": f"Bearer {mod_token}"},
-        json={"report_id": report_id, "action": "approve", "notes": "Verified UPI scam pattern."},
+        headers=mod_headers,
+        json={
+            "report_id": report_id,
+            "action": "approve",
+            "notes": "Verified UPI scam pattern.",
+        },
     )
+
     assert review.status_code == 200
     assert review.json()["status"] == "verified"
 
-    # Submit a dispute and verify dispute lifecycle
+    # Submit a dispute and verify dispute lifecycle.
     dispute = client.post(
         f"/api/v1/reports/{report_id}/dispute",
-        json={"reason": "Incorrectly flagged during testing; requesting manual re-check."},
+        json={
+            "reason": (
+                "Incorrectly flagged during testing; "
+                "requesting manual re-check."
+            )
+        },
     )
+
     assert dispute.status_code == 201
     dispute_id = dispute.json()["id"]
 
+    # ---------------------------------------------------------
+    # RBAC: Unauthenticated users cannot resolve disputes.
+    # ---------------------------------------------------------
+
+    anonymous_resolve = client.post(
+        "/api/v1/moderation/disputes/resolve",
+        json={
+            "dispute_id": dispute_id,
+            "resolution": "dismiss",
+            "notes": "Unauthorized test",
+        },
+    )
+
+    assert anonymous_resolve.status_code == 401
+
+    # ---------------------------------------------------------
+    # RBAC: Normal users cannot resolve disputes.
+    # ---------------------------------------------------------
+
+    user_resolve = client.post(
+        "/api/v1/moderation/disputes/resolve",
+        headers=user_headers,
+        json={
+            "dispute_id": dispute_id,
+            "resolution": "dismiss",
+            "notes": "Unauthorized test",
+        },
+    )
+
+    assert user_resolve.status_code == 403
+
+    # ---------------------------------------------------------
+    # Moderator can successfully resolve disputes.
+    # ---------------------------------------------------------
+
     resolved = client.post(
         "/api/v1/moderation/disputes/resolve",
-        headers={"Authorization": f"Bearer {mod_token}"},
-        json={"dispute_id": dispute_id, "resolution": "dismiss", "notes": "Evidence confirmed scam."},
+        headers=mod_headers,
+        json={
+            "dispute_id": dispute_id,
+            "resolution": "dismiss",
+            "notes": "Evidence confirmed scam.",
+        },
     )
+
     assert resolved.status_code == 200
     assert resolved.json()["status"] == "dismissed"
 
 
 def test_extension_telegram_stats_and_metrics(client):
-    ext = client.get("/api/v1/extension/check", params={"url": "https://sbi-yono-kyc-update.xyz/login"})
+    ext = client.get(
+        "/api/v1/extension/check",
+        params={"url": "https://sbi-yono-kyc-update.xyz/login"},
+    )
+
     assert ext.status_code == 200
     assert ext.json()["should_warn"] is True
     assert ext.json()["risk_level"] == "CRITICAL"
@@ -201,15 +341,29 @@ def test_extension_telegram_stats_and_metrics(client):
     tg_bad_secret = client.post(
         "/api/v1/telegram/webhook",
         headers={"X-Telegram-Bot-Api-Secret-Token": "wrong"},
-        json={"message": {"text": "/check https://sbi-yono-kyc-update.xyz/login"}},
+        json={
+            "message": {
+                "text": "/check https://sbi-yono-kyc-update.xyz/login"
+            }
+        },
     )
+
     assert tg_bad_secret.status_code == 403
 
     tg_ok = client.post(
         "/api/v1/telegram/webhook",
-        headers={"X-Telegram-Bot-Api-Secret-Token": "dev-webhook-secret-change-me"},
-        json={"message": {"text": "/check https://sbi-yono-kyc-update.xyz/login"}},
+        headers={
+            "X-Telegram-Bot-Api-Secret-Token": (
+                "dev-webhook-secret-change-me"
+            )
+        },
+        json={
+            "message": {
+                "text": "/check https://sbi-yono-kyc-update.xyz/login"
+            }
+        },
     )
+
     assert tg_ok.status_code == 200
     assert "ScamShield Risk Report" in tg_ok.json()["reply_text"]
 
@@ -221,8 +375,15 @@ def test_extension_telegram_stats_and_metrics(client):
     assert metrics.status_code == 200
     assert "scamshield_http_requests_total" in metrics.text
 
+
+# =============================================================
+# Password migration test helpers and test cases
+# =============================================================
+
+
 def _register_migration_test_user(client, email, username, password):
     """Register a test user for password migration tests."""
+
     response = client.post(
         "/api/v1/auth/register",
         json={
@@ -409,3 +570,123 @@ def test_outdated_argon2_hash_is_upgraded_on_login(
     assert user.hashed_password != old_hash
     assert user.hashed_password.startswith("$argon2id$")
     assert verify_password(password, user.hashed_password)
+
+def test_admin_can_access_all_moderation_endpoints(
+    client,
+    test_db_session,
+):
+    # Create a temporary ADMIN account in the test database.
+    admin_password = "AdminTest@12345"
+
+    admin = User(
+        email="admin-rbac@test.com",
+        username="admin_rbac_test",
+        hashed_password=hash_password(admin_password),
+        role=UserRole.ADMIN,
+        is_active=True,
+    )
+
+    test_db_session.add(admin)
+    test_db_session.commit()
+    test_db_session.refresh(admin)
+
+    # Register a normal user who will submit a report.
+    registration = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "admin-report@test.com",
+            "username": "admin_report_test",
+            "password": "StrongPassword@123",
+        },
+    )
+
+    assert registration.status_code == 201
+
+    user_token = registration.json()["access_token"]
+
+    # Submit a report.
+    report_response = client.post(
+        "/api/v1/reports",
+        headers={"Authorization": f"Bearer {user_token}"},
+        json={
+            "indicator_type": "upi_id",
+            "indicator_value": "admin.test.scam@ybl",
+            "category": "fake_job",
+            "description": "Fake internship demanding a registration fee.",
+            "city": "Bengaluru",
+        },
+    )
+
+    assert report_response.status_code == 201
+    report_id = report_response.json()["id"]
+
+    # Login as ADMIN.
+    admin_login = client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "admin-rbac@test.com",
+            "password": admin_password,
+        },
+    )
+
+    assert admin_login.status_code == 200
+
+    admin_token = admin_login.json()["access_token"]
+    admin_headers = {
+        "Authorization": f"Bearer {admin_token}"
+    }
+
+    # ADMIN can access the moderation queue.
+    queue = client.get(
+        "/api/v1/moderation/queue",
+        headers=admin_headers,
+    )
+
+    assert queue.status_code == 200
+
+    # ADMIN can list disputes.
+    disputes = client.get(
+        "/api/v1/moderation/disputes",
+        headers=admin_headers,
+    )
+
+    assert disputes.status_code == 200
+
+    # ADMIN can review and approve a report.
+    review = client.post(
+        "/api/v1/moderation/review",
+        headers=admin_headers,
+        json={
+            "report_id": report_id,
+            "action": "approve",
+            "notes": "Approved by administrator during RBAC testing.",
+        },
+    )
+
+    assert review.status_code == 200
+    assert review.json()["status"] == "verified"
+
+    # Create a dispute for the reviewed report.
+    dispute_response = client.post(
+        f"/api/v1/reports/{report_id}/dispute",
+        json={
+            "reason": "Requesting a second review of this report."
+        },
+    )
+
+    assert dispute_response.status_code == 201
+    dispute_id = dispute_response.json()["id"]
+
+    # ADMIN can resolve the dispute.
+    resolution = client.post(
+        "/api/v1/moderation/disputes/resolve",
+        headers=admin_headers,
+        json={
+            "dispute_id": dispute_id,
+            "resolution": "dismiss",
+            "notes": "Administrator verified the evidence.",
+        },
+    )
+
+    assert resolution.status_code == 200
+    assert resolution.json()["status"] == "dismissed"
