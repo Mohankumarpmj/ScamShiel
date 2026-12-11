@@ -8,7 +8,19 @@ from argon2 import PasswordHasher
 from PIL import Image, PngImagePlugin
 
 from app.core.security import hash_password, verify_password
-from app.db.models import User, UserRole
+from app.db.models import (
+    Dispute,
+    ModerationAction,
+    Report,
+    ReportStatus,
+    User,
+    UserRole,
+)
+
+
+# =============================================================
+# General API integration tests
+# =============================================================
 
 
 def test_health_and_root(client):
@@ -27,6 +39,7 @@ def test_url_scan_malicious_and_trusted(client):
         "/api/v1/scan/url",
         json={"url": "https://paytm-secure-login.xyz/verify-account"},
     )
+
     assert r_bad.status_code == 200
 
     data_bad = r_bad.json()
@@ -38,6 +51,7 @@ def test_url_scan_malicious_and_trusted(client):
         "/api/v1/scan/url",
         json={"url": "https://www.rbi.org.in"},
     )
+
     assert r_good.status_code == 200
     assert r_good.json()["risk_score"] < 25
     assert r_good.json()["risk_level"] == "LOW"
@@ -58,6 +72,7 @@ def test_multimodal_analysis_extracts_entities_and_correlates(client):
     )
 
     assert resp.status_code == 200
+
     body = resp.json()
     assert body["risk_score"] >= 70
     assert body["risk_level"] in ("HIGH", "CRITICAL")
@@ -108,12 +123,21 @@ def test_image_upload_analysis_and_bulk_screening(client):
     )
 
     assert bulk_resp.status_code == 200
+
     bulk_data = bulk_resp.json()
     assert bulk_data["total_checked"] == 2
     assert bulk_data["high_or_critical_count"] == 1
 
 
-def test_auth_reporting_voting_moderation_and_disputes(client):
+# =============================================================
+# Authentication, reporting, voting and RBAC tests
+# =============================================================
+
+
+def test_auth_reporting_voting_moderation_and_disputes(
+    client,
+    test_db_session,
+):
     # Register a new user.
     reg = client.post(
         "/api/v1/auth/register",
@@ -125,6 +149,7 @@ def test_auth_reporting_voting_moderation_and_disputes(client):
     )
 
     assert reg.status_code == 201
+
     user_token = reg.json()["access_token"]
     user_headers = {"Authorization": f"Bearer {user_token}"}
 
@@ -145,6 +170,7 @@ def test_auth_reporting_voting_moderation_and_disputes(client):
     )
 
     assert rep.status_code == 201
+
     report_id = rep.json()["id"]
     assert rep.json()["reporter_pseudonym"].startswith("anon-")
 
@@ -222,6 +248,28 @@ def test_auth_reporting_voting_moderation_and_disputes(client):
     assert user_review.status_code == 403
 
     # ---------------------------------------------------------
+    # Database integrity: Unauthorized review must have no effect.
+    # ---------------------------------------------------------
+
+    test_db_session.expire_all()
+
+    report_record = (
+        test_db_session.query(Report)
+        .filter(Report.id == report_id)
+        .one()
+    )
+
+    assert report_record.status == ReportStatus.REPORTED
+
+    action_count = (
+        test_db_session.query(ModerationAction)
+        .filter(ModerationAction.report_id == report_id)
+        .count()
+    )
+
+    assert action_count == 0
+
+    # ---------------------------------------------------------
     # Login as seeded moderator.
     # ---------------------------------------------------------
 
@@ -238,17 +286,19 @@ def test_auth_reporting_voting_moderation_and_disputes(client):
     mod_token = mod_login.json()["access_token"]
     mod_headers = {"Authorization": f"Bearer {mod_token}"}
 
-    # Moderators can access both moderation read endpoints.
+    # Moderator can access both moderation read endpoints.
     queue = client.get(
         "/api/v1/moderation/queue",
         headers=mod_headers,
     )
+
     assert queue.status_code == 200
 
     disputes_list = client.get(
         "/api/v1/moderation/disputes",
         headers=mod_headers,
     )
+
     assert disputes_list.status_code == 200
 
     # Moderator can approve the report.
@@ -277,6 +327,7 @@ def test_auth_reporting_voting_moderation_and_disputes(client):
     )
 
     assert dispute.status_code == 201
+
     dispute_id = dispute.json()["id"]
 
     # ---------------------------------------------------------
@@ -311,6 +362,21 @@ def test_auth_reporting_voting_moderation_and_disputes(client):
     assert user_resolve.status_code == 403
 
     # ---------------------------------------------------------
+    # Database integrity: Unauthorized resolution must have no effect.
+    # ---------------------------------------------------------
+
+    test_db_session.expire_all()
+
+    dispute_record = (
+        test_db_session.query(Dispute)
+        .filter(Dispute.id == dispute_id)
+        .one()
+    )
+
+    assert dispute_record.status == "open"
+    assert dispute_record.resolution_notes is None
+
+    # ---------------------------------------------------------
     # Moderator can successfully resolve disputes.
     # ---------------------------------------------------------
 
@@ -326,6 +392,11 @@ def test_auth_reporting_voting_moderation_and_disputes(client):
 
     assert resolved.status_code == 200
     assert resolved.json()["status"] == "dismissed"
+
+
+# =============================================================
+# Extension, Telegram, statistics and metrics tests
+# =============================================================
 
 
 def test_extension_telegram_stats_and_metrics(client):
@@ -368,16 +439,18 @@ def test_extension_telegram_stats_and_metrics(client):
     assert "ScamShield Risk Report" in tg_ok.json()["reply_text"]
 
     stats = client.get("/api/v1/stats")
+
     assert stats.status_code == 200
     assert stats.json()["total_reports"] >= 6
 
     metrics = client.get("/metrics")
+
     assert metrics.status_code == 200
     assert "scamshield_http_requests_total" in metrics.text
 
 
 # =============================================================
-# Password migration test helpers and test cases
+# Password migration test helpers
 # =============================================================
 
 
@@ -395,6 +468,11 @@ def _register_migration_test_user(client, email, username, password):
 
     assert response.status_code == 201, response.text
     return response
+
+
+# =============================================================
+# Password migration tests
+# =============================================================
 
 
 def test_successful_bcrypt_login_upgrades_hash_to_argon2id(
@@ -571,6 +649,12 @@ def test_outdated_argon2_hash_is_upgraded_on_login(
     assert user.hashed_password.startswith("$argon2id$")
     assert verify_password(password, user.hashed_password)
 
+
+# =============================================================
+# ADMIN RBAC tests
+# =============================================================
+
+
 def test_admin_can_access_all_moderation_endpoints(
     client,
     test_db_session,
@@ -618,6 +702,7 @@ def test_admin_can_access_all_moderation_endpoints(
     )
 
     assert report_response.status_code == 201
+
     report_id = report_response.json()["id"]
 
     # Login as ADMIN.
@@ -632,9 +717,7 @@ def test_admin_can_access_all_moderation_endpoints(
     assert admin_login.status_code == 200
 
     admin_token = admin_login.json()["access_token"]
-    admin_headers = {
-        "Authorization": f"Bearer {admin_token}"
-    }
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
 
     # ADMIN can access the moderation queue.
     queue = client.get(
@@ -675,6 +758,7 @@ def test_admin_can_access_all_moderation_endpoints(
     )
 
     assert dispute_response.status_code == 201
+
     dispute_id = dispute_response.json()["id"]
 
     # ADMIN can resolve the dispute.
