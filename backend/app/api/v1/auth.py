@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.auth_protection import login_attempt_protector
 from app.core.rate_limit import enforce_rate_limit
 from app.core.security import (
+    DUMMY_PASSWORD_HASH,
     create_access_token,
     get_current_user,
     hash_password,
@@ -37,16 +38,25 @@ def register(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    if db.query(User).filter(User.email == payload.email).first():
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="An account with this email already exists.",
-        )
+    # Check both identifiers before returning a generic conflict response.
+    email_exists = (
+        db.query(User)
+        .filter(User.email == payload.email)
+        .first()
+        is not None
+    )
 
-    if db.query(User).filter(User.username == payload.username).first():
+    username_exists = (
+        db.query(User)
+        .filter(User.username == payload.username)
+        .first()
+        is not None
+    )
+
+    if email_exists or username_exists:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Username is already taken.",
+            detail="Unable to create an account with the provided details.",
         )
 
     user = User(
@@ -101,13 +111,19 @@ def login(
 
     try:
         # 2. Retrieve user.
-        user = db.query(User).filter(User.email == payload.email).first()
+        user = (
+            db.query(User)
+            .filter(User.email == payload.email)
+            .first()
+        )
 
-        # 3. Verify credentials.
-        if not user or not verify_password(
-            payload.password,
-            user.hashed_password,
-        ):
+        # 3. Unknown accounts still perform password verification.
+        if user is None:
+            verify_password(
+                payload.password,
+                DUMMY_PASSWORD_HASH,
+            )
+
             attempt_outcome = False
 
             raise HTTPException(
@@ -115,11 +131,20 @@ def login(
                 detail="Invalid email or password.",
             )
 
-        # 4. Reject disabled accounts.
-        if not user.is_active:
+        # 4. Verify the actual account password.
+        password_valid = verify_password(
+            payload.password,
+            user.hashed_password,
+        )
+
+        # Incorrect passwords and disabled accounts receive
+        # exactly the same authentication response.
+        if not password_valid or not user.is_active:
+            attempt_outcome = False
+
             raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="User account is disabled.",
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid email or password.",
             )
 
         # 5. Upgrade legacy bcrypt or outdated Argon2 hashes.

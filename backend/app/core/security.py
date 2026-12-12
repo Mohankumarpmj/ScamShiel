@@ -1,6 +1,7 @@
 
 """Authentication, password hashing, JWT tokens, and RBAC dependencies."""
 
+import secrets
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from typing import Optional
@@ -14,7 +15,7 @@ from argon2.exceptions import (
     VerifyMismatchError,
 )
 from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
@@ -27,6 +28,12 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 # Argon2id password hashing configuration.
 password_hasher = PasswordHasher()
+
+# Dummy hash used to reduce timing differences for unknown accounts.
+# Generated once at application startup, never stored as a real user password.
+DUMMY_PASSWORD_HASH = password_hasher.hash(
+    secrets.token_urlsafe(32)
+)
 
 
 def hash_password(password: str) -> str:
