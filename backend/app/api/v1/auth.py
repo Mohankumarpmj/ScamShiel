@@ -8,6 +8,7 @@ from app.core.auth_protection import login_attempt_protector
 from app.core.rate_limit import enforce_rate_limit
 from app.core.security import (
     DUMMY_PASSWORD_HASH,
+    can_safely_rehash_password,
     create_access_token,
     get_current_user,
     hash_password,
@@ -148,7 +149,14 @@ def login(
             )
 
         # 5. Upgrade legacy bcrypt or outdated Argon2 hashes.
-        if needs_password_rehash(user.hashed_password):
+        # Only migrate when the complete submitted password was verified.
+        if (
+            needs_password_rehash(user.hashed_password)
+            and can_safely_rehash_password(
+                payload.password,
+                user.hashed_password,
+            )
+        ):
             user.hashed_password = hash_password(payload.password)
 
         # 6. Record successful login.

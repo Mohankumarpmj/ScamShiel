@@ -26,6 +26,9 @@ from app.db.models import User, UserRole
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
+BCRYPT_MAX_PASSWORD_BYTES = 72
+LEGACY_BCRYPT_PREFIXES = ("$2a$", "$2b$", "$2y$")
+
 # Argon2id password hashing configuration.
 password_hasher = PasswordHasher()
 
@@ -47,6 +50,12 @@ def verify_password(
 ) -> bool:
     """Verify Argon2id or legacy bcrypt password hashes."""
 
+    if not isinstance(plain_password, str):
+        return False
+
+    if not isinstance(hashed_password, str):
+        return False
+
     if hashed_password.startswith("$argon2"):
         try:
             return password_hasher.verify(
@@ -58,17 +67,19 @@ def verify_password(
             VerificationError,
             InvalidHashError,
             HashingError,
+            TypeError,
+            ValueError,
         ):
             return False
 
     # Legacy bcrypt verification.
-    if hashed_password.startswith(("$2a$", "$2b$", "$2y$")):
+    if hashed_password.startswith(LEGACY_BCRYPT_PREFIXES):
         try:
             password_bytes = plain_password.encode("utf-8")
 
-            # bcrypt only supports passwords up to 72 bytes.
+            # Preserve historical bcrypt verification behaviour.
             return bcrypt.checkpw(
-                password_bytes[:72],
+                password_bytes[:BCRYPT_MAX_PASSWORD_BYTES],
                 hashed_password.encode("utf-8"),
             )
         except (ValueError, TypeError):
@@ -79,13 +90,56 @@ def verify_password(
 
 def needs_password_rehash(hashed_password: str) -> bool:
     """Check whether a password hash needs upgrading to current Argon2id settings."""
+
+    if not isinstance(hashed_password, str):
+        return True
+
     if not hashed_password.startswith("$argon2"):
         return True
 
     try:
         return password_hasher.check_needs_rehash(hashed_password)
-    except (InvalidHashError, VerificationError):
+    except (
+        InvalidHashError,
+        VerificationError,
+        HashingError,
+        TypeError,
+        ValueError,
+    ):
         return True
+
+
+def can_safely_rehash_password(
+    plain_password: str,
+    hashed_password: str,
+) -> bool:
+    """
+    Prevent unsafe migration of long legacy bcrypt passwords.
+
+    Bcrypt verifies only the first 72 UTF-8 bytes. Rehashing the complete
+    submitted password would bind a previously unverified suffix to the
+    new Argon2id hash.
+
+    A long legacy bcrypt password can still authenticate, but it is not
+    migrated until the submitted password is at most 72 UTF-8 bytes.
+    """
+
+    if not isinstance(plain_password, str):
+        return False
+
+    if not isinstance(hashed_password, str):
+        return False
+
+    if hashed_password.startswith(LEGACY_BCRYPT_PREFIXES):
+        try:
+            return (
+                len(plain_password.encode("utf-8"))
+                <= BCRYPT_MAX_PASSWORD_BYTES
+            )
+        except UnicodeEncodeError:
+            return False
+
+    return True
 
 
 def create_access_token(
