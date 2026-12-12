@@ -1,8 +1,10 @@
+
 """Authentication endpoints: register, login, and profile."""
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
+from app.core.auth_protection import login_attempt_protector
 from app.core.rate_limit import enforce_rate_limit
 from app.core.security import (
     create_access_token,
@@ -40,6 +42,7 @@ def register(
             status_code=status.HTTP_409_CONFLICT,
             detail="An account with this email already exists.",
         )
+
     if db.query(User).filter(User.username == payload.username).first():
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -52,8 +55,10 @@ def register(
         hashed_password=hash_password(payload.password),
         role=UserRole.USER,
     )
+
     db.add(user)
     db.flush()
+
     write_audit_log(
         db,
         user_id=user.id,
@@ -62,11 +67,18 @@ def register(
         entity_id=str(user.id),
         ip_address=request.client.host if request.client else None,
     )
+
     db.commit()
     db.refresh(user)
 
-    token = create_access_token({"sub": str(user.id), "role": user.role.value})
-    return TokenResponse(access_token=token, user=UserOut.model_validate(user))
+    token = create_access_token(
+        {"sub": str(user.id), "role": user.role.value}
+    )
+
+    return TokenResponse(
+        access_token=token,
+        user=UserOut.model_validate(user),
+    )
 
 
 @router.post(
@@ -79,36 +91,74 @@ def login(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    user = db.query(User).filter(User.email == payload.email).first()
-    if not user or not verify_password(payload.password, user.hashed_password):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password.",
-        )
-    if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="User account is disabled.",
-        )
-    # Upgrade legacy bcrypt or outdated Argon2 hashes after successful login.
-    if needs_password_rehash(user.hashed_password):
-        user.hashed_password = hash_password(payload.password)
+    # 1. Atomically reserve an account-level login attempt.
+    reservation = login_attempt_protector.check_allowed(payload.email)
 
-    write_audit_log(
-        db,
-        user_id=user.id,
-        action="auth.login",
-        entity_type="user",
-        entity_id=str(user.id),
-        ip_address=request.client.host if request.client else None,
-    )
-    db.commit()
+    # None = abandoned/infrastructure failure.
+    # False = invalid credentials.
+    # True = successful authentication.
+    attempt_outcome = None
 
-    token = create_access_token({"sub": str(user.id), "role": user.role.value})
-    return TokenResponse(access_token=token, user=UserOut.model_validate(user))
+    try:
+        # 2. Retrieve user.
+        user = db.query(User).filter(User.email == payload.email).first()
+
+        # 3. Verify credentials.
+        if not user or not verify_password(
+            payload.password,
+            user.hashed_password,
+        ):
+            attempt_outcome = False
+
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid email or password.",
+            )
+
+        # 4. Reject disabled accounts.
+        if not user.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="User account is disabled.",
+            )
+
+        # 5. Upgrade legacy bcrypt or outdated Argon2 hashes.
+        if needs_password_rehash(user.hashed_password):
+            user.hashed_password = hash_password(payload.password)
+
+        # 6. Record successful login.
+        write_audit_log(
+            db,
+            user_id=user.id,
+            action="auth.login",
+            entity_type="user",
+            entity_id=str(user.id),
+            ip_address=request.client.host if request.client else None,
+        )
+
+        db.commit()
+
+        # 7. Generate access token.
+        token = create_access_token(
+            {"sub": str(user.id), "role": user.role.value}
+        )
+
+        response = TokenResponse(
+            access_token=token,
+            user=UserOut.model_validate(user),
+        )
+
+        attempt_outcome = True
+        return response
+
+    finally:
+        # 8. Always release the reservation.
+        login_attempt_protector.finish_attempt(
+            reservation,
+            attempt_outcome,
+        )
 
 
 @router.get("/me", response_model=UserOut)
 def get_profile(current_user: User = Depends(get_current_user)):
     return UserOut.model_validate(current_user)
-
