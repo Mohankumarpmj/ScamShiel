@@ -1,3 +1,4 @@
+
 name: ScamShield CI/CD & DevSecOps
 
 on:
@@ -9,9 +10,25 @@ on:
 jobs:
   backend-test-and-sast:
     runs-on: ubuntu-latest
+
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      REDIS_URL: redis://localhost:6379/0
+
     defaults:
       run:
         working-directory: backend
+
     steps:
       - uses: actions/checkout@v4
 
@@ -38,9 +55,11 @@ jobs:
 
   frontend-build:
     runs-on: ubuntu-latest
+
     defaults:
       run:
         working-directory: frontend
+
     steps:
       - uses: actions/checkout@v4
 
@@ -56,6 +75,7 @@ jobs:
 
   secret-and-container-scan:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
         with:
@@ -72,4 +92,3 @@ jobs:
           scan-type: fs
           scan-ref: .
           severity: HIGH,CRITICAL
-

@@ -4,8 +4,10 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
-RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
-    && apt-get update \
+# Use the tested Debian CloudFront mirror.
+# Keep APT package signature verification enabled.
+RUN sed -i 's|http://deb.debian.org|https://cloudfront.debian.net|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update -o Acquire::Retries=3 \
     && apt-get install -y --no-install-recommends \
         tesseract-ocr \
         libzbar0 \
@@ -16,6 +18,7 @@ RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.l
 WORKDIR /app
 
 COPY requirements.txt .
+
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
