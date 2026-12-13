@@ -119,7 +119,9 @@ def correlate_entities(
 
     community_score_c = compute_time_decayed_community_score(matched_reports)
 
-    # Count distinct suspicious entities correlated in this campaign (k_max = 5)
+    # Count genuinely independent submitted/modal evidence only.
+    # A suspicious URL is already represented by the URL/domain D score and
+    # must not create a second correlation modality alongside URL presence.
     distinct_modalities = 0
     if urls:
         distinct_modalities += 1
@@ -129,10 +131,8 @@ def correlate_entities(
         distinct_modalities += 1
     if has_suspicious_nlp:
         distinct_modalities += 1
-    if has_suspicious_url:
-        distinct_modalities += 1
 
-    # Elevate k if community reports or linked campaign entities exist
+    # Elevate k if community reports or linked campaign entities exist.
     k = distinct_modalities + min(3, len(matched_indicators) + linked_count)
     if distinct_modalities <= 1 and len(matched_indicators) == 0 and not has_suspicious_nlp:
         k = 0

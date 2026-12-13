@@ -121,7 +121,7 @@ def run_url_scan(
         correlation_score_m=corr_res["correlation_score_m"],
         active_modalities={
             "D": True,
-            "F": True,
+            "F": feed_res["feed_score_f"] > 0,
             "N": False,
             "C": corr_res["community_score_c"] > 0,
             "Q": False,
@@ -362,7 +362,7 @@ def run_multimodal_analysis(
         correlation_score_m=corr_res["correlation_score_m"],
         active_modalities={
             "D": bool(all_urls),
-            "F": bool(all_urls),
+            "F": feed_score_f > 0,
             "N": bool(combined_text),
             "C": corr_res["community_score_c"] > 0,
             "Q": bool(all_qr_payloads),

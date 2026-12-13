@@ -3,7 +3,10 @@
 from datetime import datetime, timedelta, timezone
 
 from app.db.models import IndicatorType, Report, ReportStatus, ScamCategory
-from app.services.correlation_engine import compute_time_decayed_community_score
+from app.services.correlation_engine import (
+    compute_time_decayed_community_score,
+    correlate_entities,
+)
 from app.services.risk_engine import classify_risk_level, compute_final_risk_score, compute_qr_score
 
 
@@ -55,4 +58,54 @@ def test_time_decayed_community_score_decays_with_age():
     assert compute_time_decayed_community_score([recent_report]) > compute_time_decayed_community_score([old_report])
     assert classify_risk_level(82) == "CRITICAL"
     assert classify_risk_level(12) == "LOW"
+
+
+def test_correlation_does_not_double_count_suspicious_url(test_db_session):
+    result = correlate_entities(
+        test_db_session,
+        urls=["https://unknown-suspicious.example/pay"],
+        upi_ids=[],
+        phone_numbers=[],
+        has_suspicious_nlp=True,
+        has_suspicious_url=True,
+    )
+    assert result["correlated_entities_count"] == 2
+    assert result["correlation_score_m"] == 40.0
+
+
+def test_correlation_counts_independent_url_upi_and_phone(test_db_session):
+    url_upi = correlate_entities(
+        test_db_session,
+        urls=["https://unknown.example/login"],
+        upi_ids=["unknown@upi"],
+        phone_numbers=[],
+    )
+    assert url_upi["correlated_entities_count"] == 2
+
+    url_upi_phone = correlate_entities(
+        test_db_session,
+        urls=["https://unknown.example/login"],
+        upi_ids=["unknown@upi"],
+        phone_numbers=["+919876543210"],
+    )
+    assert url_upi_phone["correlated_entities_count"] >= 3
+    assert url_upi_phone["correlation_score_m"] >= 60.0
+
+
+def test_threat_feed_is_active_only_for_a_match():
+    no_match = compute_final_risk_score(
+        domain_score_d=63.25,
+        feed_score_f=0.0,
+        nlp_score_n=80.68,
+        correlation_score_m=40.0,
+        active_modalities={"D": True, "F": False, "N": True, "C": False, "Q": False, "M": True},
+    )
+    with_match = compute_final_risk_score(
+        domain_score_d=63.25,
+        feed_score_f=100.0,
+        nlp_score_n=80.68,
+        correlation_score_m=40.0,
+        active_modalities={"D": True, "F": True, "N": True, "C": False, "Q": False, "M": True},
+    )
+    assert no_match["final_score"] < with_match["final_score"]
 

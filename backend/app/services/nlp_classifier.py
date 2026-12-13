@@ -390,6 +390,9 @@ class ScamNLPClassifier:
             phrase in lower
             for phrase in (
                 "never share your pin",
+                "never share your otp",
+                "never share otp",
+                "do not share otp",
                 "do not share this otp",
                 "never ask you to scan",
                 "no fee is charged",

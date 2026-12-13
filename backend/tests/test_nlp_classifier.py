@@ -28,3 +28,16 @@ def test_legitimate_university_message_stays_low():
     assert res["nlp_score_n"] < 45.0
     assert res["predicted_category"] == "legitimate"
 
+
+def test_suspicious_message_without_url_is_classified():
+    res = nlp_classifier.analyze_message(
+        "Pay Rs 499 registration fee today to confirm internship"
+    )
+    assert res["nlp_score_n"] >= 65.0
+
+
+def test_otp_awareness_message_stays_low():
+    res = nlp_classifier.analyze_message("Never share your OTP")
+    assert res["nlp_score_n"] < 25.0
+    assert res["predicted_category"] == "legitimate"
+
